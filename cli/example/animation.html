@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <style>
+    * { margin: 0; padding: 0; }
+    body { background: #000; overflow: hidden; }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <canvas id="c" width="1280" height="720"></canvas>
+  <script>
+    const canvas = document.getElementById('c');
+    const ctx    = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    let frame = 0;
+
+    function lerp(a, b, t) { return a + (b - a) * t; }
+
+    function draw() {
+      // Animated gradient background
+      const grad = ctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, Math.max(W, H));
+      grad.addColorStop(0, `hsl(${frame * 2 % 360}, 60%, 15%)`);
+      grad.addColorStop(1, `hsl(${(frame * 2 + 180) % 360}, 60%, 5%)`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Grid of pulsing dots
+      const cols = 12, rows = 7;
+      const dx = W / (cols + 1), dy = H / (rows + 1);
+      for (let r = 1; r <= rows; r++) {
+        for (let c = 1; c <= cols; c++) {
+          const phase = (r * cols + c + frame * 0.5) * 0.3;
+          const radius = 8 + 12 * Math.abs(Math.sin(phase));
+          const alpha  = 0.4 + 0.6 * Math.abs(Math.sin(phase));
+          ctx.beginPath();
+          ctx.arc(c * dx, r * dy, radius, 0, Math.PI * 2);
+          ctx.fillStyle = `hsla(${(c * 30 + frame * 1.5) % 360}, 90%, 65%, ${alpha})`;
+          ctx.fill();
+        }
+      }
+
+      // Central spinning text
+      ctx.save();
+      ctx.translate(W / 2, H / 2);
+      ctx.rotate((frame / 180) * Math.PI);
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      ctx.font = 'bold 64px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('Canvas → Video', 0, 0);
+      ctx.restore();
+
+      // Frame counter
+      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillRect(20, 20, 220, 44);
+      ctx.fillStyle = '#0ff';
+      ctx.font = 'bold 20px monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`Frame ${frame}  |  ${(frame/30).toFixed(2)}s`, 30, 30);
+
+      frame++;
+      requestAnimationFrame(draw);
+    }
+
+    draw();
+  </script>
+</body>
+</html>

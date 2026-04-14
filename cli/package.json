@@ -1,0 +1,17 @@
+{
+  "name": "canvas-to-video-cli",
+  "version": "1.0.0",
+  "description": "Render HTML canvas animations to MP4 via Puppeteer + FFmpeg",
+  "main": "render.js",
+  "scripts": {
+    "render": "node render.js"
+  },
+  "dependencies": {
+    "puppeteer": "^22.0.0",
+    "yargs": "^17.7.2"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}

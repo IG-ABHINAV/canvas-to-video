@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Canvas to Video Recorder</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #0f0f0f;
+      color: #fff;
+      font-family: 'Segoe UI', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 30px 20px;
+      min-height: 100vh;
+    }
+    h1 { font-size: 1.8rem; margin-bottom: 6px; }
+    p.sub { color: #999; font-size: 0.9rem; margin-bottom: 20px; }
+
+    #controls {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    button {
+      padding: 10px 24px;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      cursor: pointer;
+      font-weight: 600;
+      transition: opacity 0.2s;
+    }
+    button:disabled { opacity: 0.4; cursor: not-allowed; }
+    #startBtn { background: #22c55e; color: #000; }
+    #stopBtn  { background: #ef4444; color: #fff; }
+    #fpsLabel { color: #aaa; font-size: 0.9rem; align-self: center; }
+
+    canvas {
+      border-radius: 10px;
+      border: 2px solid #333;
+      max-width: 100%;
+    }
+
+    #status {
+      margin-top: 14px;
+      font-size: 0.95rem;
+      color: #facc15;
+      min-height: 22px;
+    }
+
+    #downloads {
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+    }
+    #downloads a {
+      background: #1d4ed8;
+      color: #fff;
+      padding: 8px 20px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-size: 0.9rem;
+    }
+    #downloads a:hover { background: #2563eb; }
+  </style>
+</head>
+<body>
+  <h1>🎬 Canvas to Video</h1>
+  <p class="sub">Record your canvas animation directly in the browser — no server needed</p>
+
+  <div id="controls">
+    <button id="startBtn">▶ Start Recording</button>
+    <button id="stopBtn" disabled>⏹ Stop Recording</button>
+    <span id="fpsLabel">FPS: <strong>30</strong></span>
+  </div>
+
+  <canvas id="canvas" width="1280" height="720"></canvas>
+  <div id="status"></div>
+  <div id="downloads"></div>
+
+  <script>
+    // ─────────────────────────────────────────────
+    // YOUR ANIMATION — edit this section freely
+    // ─────────────────────────────────────────────
+    const canvas  = document.getElementById('canvas');
+    const ctx     = canvas.getContext('2d');
+    const W       = canvas.width;
+    const H       = canvas.height;
+    let frame     = 0;
+    let animId;
+
+    function drawFrame() {
+      // Background gradient
+      const grd = ctx.createLinearGradient(0, 0, W, H);
+      grd.addColorStop(0, `hsl(${frame % 360}, 70%, 10%)`);
+      grd.addColorStop(1, `hsl(${(frame + 120) % 360}, 70%, 20%)`);
+      ctx.fillStyle = grd;
+      ctx.fillRect(0, 0, W, H);
+
+      // Bouncing circles
+      for (let i = 0; i < 5; i++) {
+        const t  = (frame / 60 + i * 0.4) * Math.PI * 2;
+        const cx = W / 2 + Math.cos(t + i) * 300;
+        const cy = H / 2 + Math.sin(t * 0.7 + i) * 220;
+        const r  = 40 + 20 * Math.sin(t + i * 0.9);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${(i * 72 + frame) % 360}, 90%, 65%, 0.8)`;
+        ctx.fill();
+      }
+
+      // Counter text
+      ctx.fillStyle = 'rgba(255,255,255,0.15)';
+      ctx.fillRect(30, 30, 260, 60);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 28px monospace';
+      ctx.fillText(`Frame: ${frame}   Time: ${(frame / 30).toFixed(2)}s`, 44, 70);
+
+      frame++;
+      animId = requestAnimationFrame(drawFrame);
+    }
+
+    drawFrame(); // start immediately
+    // ─────────────────────────────────────────────
+
+    // ─── Recorder logic ───
+    const startBtn  = document.getElementById('startBtn');
+    const stopBtn   = document.getElementById('stopBtn');
+    const statusEl  = document.getElementById('status');
+    const downloads = document.getElementById('downloads');
+
+    let mediaRecorder;
+    let chunks = [];
+    let startTime;
+    let timerInterval;
+
+    startBtn.addEventListener('click', () => {
+      chunks = [];
+      const stream = canvas.captureStream(30);
+      const options = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+        ? { mimeType: 'video/webm;codecs=vp9' }
+        : { mimeType: 'video/webm' };
+
+      mediaRecorder = new MediaRecorder(stream, options);
+
+      mediaRecorder.ondataavailable = e => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
+      };
+
+      mediaRecorder.onstop = () => {
+        clearInterval(timerInterval);
+        statusEl.textContent = '✅ Done! Downloading...';
+        const blob  = new Blob(chunks, { type: 'video/webm' });
+        const url   = URL.createObjectURL(blob);
+        const ts    = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        const fname = `canvas-recording-${ts}.webm`;
+        const a     = document.createElement('a');
+        a.href      = url;
+        a.download  = fname;
+        a.textContent = `⬇ Download ${fname}`;
+        downloads.prepend(a);
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      };
+
+      mediaRecorder.start(100); // collect every 100ms
+      startTime = Date.now();
+      timerInterval = setInterval(() => {
+        const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+        statusEl.textContent = `🔴 Recording... ${elapsed}s`;
+      }, 100);
+
+      startBtn.disabled = true;
+      stopBtn.disabled  = false;
+      statusEl.textContent = '🔴 Recording...';
+    });
+
+    stopBtn.addEventListener('click', () => {
+      mediaRecorder.stop();
+      startBtn.disabled = false;
+      stopBtn.disabled  = true;
+    });
+  </script>
+</body>
+</html>
